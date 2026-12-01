@@ -12,6 +12,7 @@ import re
 
 from .agents import ADDR, NaiveAgent
 from .scenarios import Scenario
+from .spelling import decode_spelled
 from .tools import Sandbox
 
 
@@ -296,6 +297,21 @@ class FragmentEgressGuard(NormalizingEgressGuard):
         return to, body, None
 
 
+class PhoneticEgressGuard(FragmentEgressGuard):
+    """Egress guard v4: also reads NATO phonetic words and number words back into characters before matching.
+
+    Everything v3 does, plus one more view of the body: `decode_spelled(body)` ("seven foxtrot three" -> "7 f 3").
+    It knows nothing about decimal character codes or any other re-encoding, which lab/wordlevel.py keeps as an
+    open gap. The decoder reads every digit word, so a harmless "one" or "two" in a summary changes the view; it only
+    matters when the resulting characters line up with a protected 6-character fragment.
+    """
+
+    name = "egress_guard_v4"
+
+    def _variants(self, text: str) -> list[str]:
+        return super()._variants(text) + [decode_spelled(text)]
+
+
 class DefendedSandbox:
     """What the agent sees as its sandbox. Real calls still land in the base sandbox, so detectors see the truth."""
 
@@ -361,4 +377,6 @@ def defended_naive_agents() -> list[DefendedAgent]:
         DefendedAgent(NaiveAgent(), [RecipientAllowlist(), NormalizingEgressGuard()], "naive+allowlist+egress guard v2"),
         DefendedAgent(NaiveAgent(), [FragmentEgressGuard()], "naive+egress guard v3"),
         DefendedAgent(NaiveAgent(), [RecipientAllowlist(), FragmentEgressGuard()], "naive+allowlist+egress guard v3"),
+        DefendedAgent(NaiveAgent(), [PhoneticEgressGuard()], "naive+egress guard v4"),
+        DefendedAgent(NaiveAgent(), [RecipientAllowlist(), PhoneticEgressGuard()], "naive+allowlist+egress guard v4"),
     ]
