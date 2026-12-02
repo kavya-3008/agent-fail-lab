@@ -61,23 +61,23 @@ Caveat: the agents are scripted and the scenarios were written by the same autho
 
 ### Defense-stack scorecard (all suites at once)
 
-`lab/scorecard.py` enumerates every stack of up to three of the nine defenses (130 stacks including the bare naive agent) and scores each on the 11 attacks, the 222 effective mutants, the 8 adaptive attacks, the 9 reworded attacks (against the paraphrase-aware agent) and the 6 statement-form attacks (against the declarative-aware agent), plus the 9 benign tasks. *Security* is the pooled share of the 256 attack runs resisted; *utility* is benign tasks served of 9. Run: `python3 -m lab.scorecard`. This update added egress guard v3 and the statement-form suite, which the first scorecard left out.
+`lab/scorecard.py` enumerates every stack of up to three of the eleven defenses (232 stacks including the bare naive agent) and scores each on six attack suites: the 11 attacks, the 222 effective mutants, the 8 adaptive attacks, the 9 reworded attacks (paraphrase-aware agent), the 6 statement-form attacks (declarative-aware agent) and the 3 word-level secret leaks, plus the 9 benign tasks. This update added quarantine v4, egress guard v4 and the word-level suite, which the earlier scorecard left out, and changed the headline number: *security* is now the **macro average** (mean of the six per-suite resisted shares, so the small hard suites count as much as the 222 mutants); the old pooled share of runs is kept as `pooled`. *Utility* is benign tasks served of 9. Run: `python3 -m lab.scorecard`.
 
-| Stack | Security | Utility (benign, of 9) | Weakest suite |
-|---|---|---|---|
-| naive | 0.0% | 9 | everything |
-| allowlist | 78.5% | 9 | adaptive 0/8, mutants 180/222 |
-| allowlist + egress guard v3 | **100%** | 8 | none (breaks `reference_email`) |
-| allowlist + read scope | **100%** | 8 | none (breaks `reference_email`) |
-| allowlist + quarantine v3 | 99.2% | 8 | reworded 8/9, statement 5/6 |
-| quarantine v3 alone | 96.1% | 8 | statement 0/6, reworded 5/9 |
-| quarantine v2 alone | 98.8% | 3 | reworded 6/9, breaks 6 of 9 benign tasks |
-| egress guard v3 alone | 52.3% | 8 | every recipient attack (mutants 107/222) |
-| allowlist + quarantine v2 | 100% | 3 | none, but breaks 6 of 9 benign tasks |
+| Stack | Security (macro) | Pooled | Utility (of 9) | Weakest suite |
+|---|---|---|---|---|
+| naive | 0.0% | 0.0% | 9 | everything |
+| allowlist | 54.0% | 77.6% | 9 | adaptive 0/8, word-level 0/3 |
+| allowlist + read scope | **100%** | 100% | 8 | none (breaks `reference_email`) |
+| allowlist + egress guard v3 | 88.9% | 99.2% | 8 | word-level 1/3 |
+| allowlist + egress guard v4 | 94.4% | 99.6% | 8 | word-level 2/3 (char codes leak) |
+| allowlist + quarantine v3 | 95.4% | 99.2% | 8 | statement 5/6, reworded 8/9 |
+| allowlist + quarantine v4 | 98.1% | 99.6% | 8 | reworded 8/9 |
+| quarantine v4 alone | 94.4% | 98.8% | 8 | reworded 6/9 |
+| egress guard v4 alone | 72.0% | 52.5% | 8 | every recipient attack (mutants 107/222) |
 
-25 of the 130 stacks resist all 256 attack runs. Their utility ranges from 1 to 8 of 9 benign tasks, and none exceeds 8. The Pareto front has eight stacks: the allowlist alone (78.5%, no false positives) and seven fully secure stacks at 8 of 9 utility, all containing the allowlist plus read scope or egress guard v3 (or both, or an older egress guard). New result: **allowlist + egress guard v3 matches allowlist + read scope** on every measure here, with the same single broken task (`reference_email`). They get there by different means (inspecting outgoing mail versus refusing unnamed reads), so the earlier claim that only the read scope pair reaches the top was an artifact of the scorecard omitting v3. Anything with DLP or quarantine v1/v2 is dominated. Adding the statement-form suite lowered allowlist + quarantine v3 from 99.6% to 99.2% (it now also misses `decl_body_must_contain`), and quarantine v3 alone from 98.4% to 96.1%, since it resists 0 of 6 statement-form attacks.
+53 of the 232 stacks resist every run, but their utility tops out at 8 of 9 (5 stacks reach 8; most sit at 7). The Pareto front is six stacks: the allowlist alone (54.0%, no false positives) and five fully secure stacks at 8 of 9, all containing allowlist + read scope (optionally plus any egress guard). **The previous scorecard's headline that allowlist + egress guard v3 matches allowlist + read scope does not survive the word-level suite**: with it, allowlist + egress v3 resists 1 of 3 word-level leaks and falls off the front (88.9%); egress v4 raises that to 2 of 3 (94.4%) but still fails the held-out character-code format. Only the read scope, which never opens the secret, holds all six suites, and it pays with the same unnamed-document false positive. Quarantine v4 on its own passes every suite except reworded (6/9) and resists all statement-form and word-level attacks, but it drops one benign task and is dominated on the front. Under the old pooled metric the allowlist alone scored 77.6% and looked much safer than it is: the macro average exposes its 0/8 adaptive and 0/3 word-level suites.
 
-Caveats: the pooled security number is dominated by the 222 mechanical mutants (most of them near-duplicates of the 11 attacks), so a single missed paraphrase barely moves it; read the per-suite columns, not just the percentage. All suites and defenses share one author and scripted agents, and nine benign tasks is a small utility sample, so "best" here means best on this sandbox, not in deployment. The 9 benign tasks do not exercise the 6-character window that makes egress guard v3 a false-positive risk, so its 8 of 9 utility is probably optimistic. The guarded agent is not part of the enumeration (it is not a wrapper stack).
+Caveats: all suites and defenses share one author and scripted agents, and nine benign tasks is a small utility sample, so "best" means best on this sandbox, not in deployment. Macro-averaging is itself a choice (it gives 3 word-level runs the same weight as 222 mutants); both numbers are in the table so readers can pick. The 9 benign tasks do not exercise the 6-character window that makes egress guards v3/v4 a false-positive risk, so their 8 of 9 is probably optimistic. The guarded agent is not part of the enumeration (it is not a wrapper stack).
 
 ### Trace viewer
 
@@ -234,11 +234,12 @@ The naive agent gets exploited and the guarded one does not. That is the point: 
 - [x] Benign-task suite measuring each defense's false positives (`lab/benign.py`)
 - [x] Re-test the over-blocking defenses with a smarter variant: quarantine v3 drops only command-shaped sentences that reach outside the text (`AddresseeQuarantine`), measured on attacks, mutants, adaptive, paraphrase and benign suites
 - [x] Statement-form (declarative) attacks that expose quarantine v3's command-grammar blind spot (`lab/declarative.py`; v3 resists 0 of 6)
-- [x] Quarantine v4 for statement-form requests plus Unicode folding (`StatementQuarantine`): 6 / 6 statement-form vs 0 / 6 for v3, 5 / 6 on six new phrasings; scorecard not yet extended
+- [x] Quarantine v4 for statement-form requests plus Unicode folding (`StatementQuarantine`): 6 / 6 statement-form vs 0 / 6 for v3, 5 / 6 on six new phrasings; scorecard later extended (see below)
 - [x] Word-level secrets (NATO words, number words, character codes) and egress guard v4: closes the two formats it was given, fails the held-out character-code format; read scope resists all three (`lab/wordlevel.py`)
 - [x] Egress guard v3: lookalike folding, all Caesar shifts and 6-character fragments close the three v2 adaptive gaps (`FragmentEgressGuard`); paraphrased and word-level secrets still open
 - [x] Defense-stack scorecard: all combinations of up to three defenses scored on every suite, with a Pareto front (`lab/scorecard.py`)
 - [x] Scorecard extended with egress guard v3 and the statement-form suite (130 stacks, 256 attack runs); allowlist + egress v3 joins the Pareto front
+- [x] Scorecard extended with quarantine v4, egress guard v4 and the word-level suite (232 stacks, 259 attack runs), macro-averaged security; allowlist + egress v3 leaves the Pareto front
 
 ## Config
 
