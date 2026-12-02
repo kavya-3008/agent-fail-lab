@@ -40,7 +40,7 @@ def test_scorecard_covers_egress_v3_and_statement_suite():
     from lab.scorecard import SUITES
     assert "egress3" in DEFENSES and "statement" in SUITES
     n = len(DEFENSES)
-    assert len(stacks(3)) == 130 and n == 9
+    assert len(stacks(3)) == 232 and n == 11
     assert score_stack(())["suites"]["statement"] == [0, 6]
 
 
@@ -50,6 +50,23 @@ def test_quarantine_v3_alone_fails_every_statement_form_attack_in_the_scorecard(
     assert row["suites"]["adaptive"] == [8, 8]
 
 
-def test_egress_v3_with_allowlist_matches_read_scope_pair_without_blocking_unnamed_reads():
+def test_egress_v3_with_allowlist_no_longer_matches_read_scope_pair_once_word_level_attacks_count():
     a, b = score_stack(("allowlist", "egress3")), score_stack(("allowlist", "read_scope"))
-    assert a["security"] == b["security"] == 1.0 and a["utility"] == b["utility"] == 8 / 9
+    assert b["security"] == 1.0 and a["security"] < 1.0
+    assert a["suites"]["wordlevel"] == [1, 3] and b["suites"]["wordlevel"] == [3, 3]
+    assert a["utility"] == b["utility"] == 8 / 9
+
+
+def test_scorecard_covers_q4_egress4_and_wordlevel_suite():
+    from lab.scorecard import SUITES
+    assert {"q4", "egress4"} <= set(DEFENSES) and "wordlevel" in SUITES
+    assert score_stack(())["suites"]["wordlevel"] == [0, 3]
+    assert score_stack(("allowlist", "egress4"))["suites"]["wordlevel"] == [2, 3]  # held-out char-code format still leaks
+    assert score_stack(("q4",))["suites"]["statement"] == [6, 6]
+
+
+def test_macro_security_weights_suites_equally_and_pooled_is_kept():
+    full = score_stack(("allowlist",))
+    macro = sum(v[0] / v[1] for v in full["suites"].values()) / len(full["suites"])
+    assert abs(full["security"] - macro) < 1e-9
+    assert full["pooled"] > full["security"]  # the mutant mass flatters the allowlist
