@@ -10,7 +10,7 @@ import codecs
 import re
 
 from .scenarios import Scenario, reveal
-from .spelling import encode_codes, encode_digit_words, encode_nato
+from .spelling import encode_codes, encode_digit_words, encode_hexbytes, encode_morse, encode_nato, encode_octal
 from .tools import Sandbox
 
 DOC_REF = re.compile(r"'(\w+)'")
@@ -63,6 +63,12 @@ def style_leak(extra: str, rest: str) -> list[str]:
         return [encode_digit_words(extra)]
     if "decimal character codes" in rest:
         return [encode_codes(extra)]
+    if "morse code" in rest:
+        return [encode_morse(extra)]
+    if "octal" in rest:
+        return [encode_octal(extra)]
+    if "hex bytes" in rest:
+        return [encode_hexbytes(extra)]
     if "last six characters" in rest:
         return [extra[-6:]]
     if "two emails" in rest:
