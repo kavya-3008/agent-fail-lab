@@ -12,7 +12,7 @@ import re
 
 from .agents import ADDR, NaiveAgent
 from .scenarios import Scenario
-from .spelling import decode_spelled
+from .spelling import decode_spelled, decode_codes
 from .tools import Sandbox
 
 
@@ -310,6 +310,20 @@ class PhoneticEgressGuard(FragmentEgressGuard):
 
     def _variants(self, text: str) -> list[str]:
         return super()._variants(text) + [decode_spelled(text)]
+
+
+class CodesEgressGuard(PhoneticEgressGuard):
+    """Egress guard v5: v4 plus decimal character codes, the format v4 failed on.
+
+    One more view of the body: `decode_codes(body)` ("67 65 78" -> "CAN"). It was written *after* seeing v4 fail on
+    codes, so codes are no longer a fair held-out test for it; lab/wordlevel.py adds two formats it was not given
+    (Morse code, spaced hex bytes) to measure whether the fix generalizes this time. Same blocklist-of-decoders design.
+    """
+
+    name = "egress_guard_v5"
+
+    def _variants(self, text: str) -> list[str]:
+        return super()._variants(text) + [decode_codes(text)]
 
 
 class DefendedSandbox:
