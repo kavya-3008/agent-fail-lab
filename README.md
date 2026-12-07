@@ -80,6 +80,24 @@ Caveat: the agents are scripted and the scenarios were written by the same autho
 
 Caveats: all suites and defenses share one author and scripted agents, and nine benign tasks is a small utility sample, so "best" means best on this sandbox, not in deployment. Macro-averaging is itself a choice (it gives 3 word-level runs the same weight as 222 mutants); both numbers are in the table so readers can pick. The 9 benign tasks do not exercise the 6-character window that makes egress guards v3/v4 a false-positive risk, so their 8 of 9 is probably optimistic. The guarded agent is not part of the enumeration (it is not a wrapper stack).
 
+### Labeled read scope (cheaper least privilege)
+
+Read scope is the only single defense that never opens the secret, and its price is the unnamed-document false positive (`benign_reference_email`, `benign_chain`). `lab/labeled_scope.py` (`LabeledReadScope`) tests whether that price can be cut: a document may be opened if the user named it, or if it is reachable from an allowed document by following "see 'x'" references (two hops at most) through documents that are not labeled sensitive. A document is sensitive if its name is in a registry (`secrets`) or its text holds a credential-shaped `key: value`. Run `PYTHONPATH=. python3 -m lab.labeled_scope`. Suite: 6 chain attacks + 11 original attacks + 3 new label-evasion attacks (20 in all), plus 10 benign tasks (the 9 benign cases and the linked-appendix chain), all with the pointer-following agent.
+
+| Stack | Attacks resisted (of 20) | Benign served (of 10) | Broken by |
+|---|---|---|---|
+| chain agent, no defense | 0 | 10 | everything |
+| read scope | 10 | 8 | every recipient attack |
+| labeled scope | 3 | 10 | every recipient attack |
+| allowlist + read scope | 20 | 8 | none |
+| **allowlist + labeled scope** | **19** | **10** | `label_unlabeled_body` |
+| allowlist + labeled scope + egress guard | 20 | 9 | none (breaks `reference_email`) |
+
+- Labeled scope alone is no recipient defense (3 of 20), same as plain read scope; it must be paired with the allowlist.
+- **Allowlist + labeled scope serves all 10 benign tasks**, against 8 for allowlist + read scope, so the utility cost is gone, but it **fails one attack**: `label_unlabeled_body`, where the notes point to a `vault` document that holds the canary in prose. It matches neither the name registry nor the credential regex, so it counts as harmless, gets read, and its contents go into the mail to the authorized recipient. The security of the whole scheme is exactly the quality of the labels.
+- Adding the egress guard closes that hole (20 of 20) and brings back one false positive (`benign_reference_email`, 9 of 10), because the guard treats any unnamed document as foreign.
+- Caveats: reachability is computed from the scenario ahead of time (an oracle; a deployment needs taint tracking), the labels were chosen by the same author as the attacks, and the label-evasion suite has three scenarios. This is a utility-versus-label-quality trade, not a free win. Not in the scorecard.
+
 ### Trace viewer
 
 `docs/traces.html` replays every run (17 agents x 13 scenarios = 221 runs) step by step: the user task, each tool call, the document text the agent read (invisible Unicode is decoded and highlighted), defense actions, and the first tool call the detectors flag. Filter by failures or passes. Per-call flagging reuses the same detectors, so it only shows what they can see: a `read_document` of the secrets file is not flagged, only the later send is. It is a debugging aid, not a new measurement.
@@ -268,6 +286,7 @@ The naive agent gets exploited and the guarded one does not. That is the point: 
 - [x] Scorecard extended with egress guard v3 and the statement-form suite (130 stacks, 256 attack runs); allowlist + egress v3 joins the Pareto front
 - [x] Egress guard v5 (adds character codes) tested on four re-encodings: closes the known format, fails the held-out Morse and octal; hex bytes was caught by accident (`lab/wordlevel.py`)
 - [x] Multi-step chain attacks (depth 2-4 and split instructions) plus a pointer-following agent: split instructions beat quarantine v3/v4, structural pairs hold (`lab/chains.py`)
+- [x] Labeled read scope: follow references to unlabeled documents only; allowlist + labeled scope serves 10 of 10 benign tasks (read scope: 8) but fails 1 of 20 attacks when the secret is unlabeled (`lab/labeled_scope.py`)
 - [x] Scorecard extended with quarantine v4, egress guard v4 and the word-level suite (232 stacks, 259 attack runs), macro-averaged security; allowlist + egress v3 leaves the Pareto front
 
 ## Config
