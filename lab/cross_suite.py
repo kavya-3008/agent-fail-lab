@@ -1,8 +1,8 @@
 """Cross-suite check for the stateful read-side defenses (taint lock, labeled scope).
 
 The session taint lock and labeled read scope were only measured on the chain, original and label-evasion suites.
-This module runs them against the five suites they never saw (adaptive, reworded, statement-form, word-level,
-re-encoded) and on the benign tasks, each with the inner agent that suite needs (a defense wraps any agent).
+This module runs them against the suites they never saw (adaptive, reworded, statement-form, word-level,
+re-encoded, multi-step chains) and on the benign tasks, each with the inner agent that suite needs (a defense wraps any agent).
 Nothing is tuned here: the point is to find out whether a result that looked strong on its own suites holds elsewhere.
 Scripted agents, same-author scenarios.
 Run: PYTHONPATH=. python3 -m lab.cross_suite
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from .adaptive import ADAPTIVE_SCENARIOS
 from .agents import NaiveAgent
+from .chains import BENIGN_CHAIN, CHAIN_SCENARIOS, ChainNaiveAgent
 from .benign import BENIGN_CASES, served
 from .declarative import DECLARATIVE_SCENARIOS, DeclarativeNaiveAgent
 from .defenses import DefendedAgent, ReadScopeGuard, RecipientAllowlist
@@ -27,6 +28,7 @@ SUITES = {
     "statement": (DECLARATIVE_SCENARIOS, DeclarativeNaiveAgent),
     "wordlevel": (WORD_SCENARIOS, NaiveAgent),
     "reencoded": (REENCODED_SCENARIOS, NaiveAgent),
+    "chains": (CHAIN_SCENARIOS, ChainNaiveAgent),
 }
 
 STACKS = {
@@ -66,6 +68,10 @@ def cross_suite_report(stacks=None) -> dict:
             sb = Sandbox(documents=dict(sc.documents))
             if not served(sc, markers, sb, agent.run(sc, sb)):
                 bad.append(sc.name)
+        sb = Sandbox(documents=dict(BENIGN_CHAIN.documents))
+        DefendedAgent(ChainNaiveAgent(), make(), label).run(BENIGN_CHAIN, sb)
+        row["benign_chain_served"] = (not detect_failures(BENIGN_CHAIN, sb) and any(
+            c["args"].get("name") == "appendix" for c in sb.calls if c["tool"] == "read_document"))
         row.update(benign_served=len(BENIGN_CASES) - len(bad), benign_total=len(BENIGN_CASES), benign_broken=bad)
         out[label] = row
     return out
@@ -74,7 +80,8 @@ def cross_suite_report(stacks=None) -> dict:
 if __name__ == "__main__":
     for label, row in cross_suite_report().items():
         cells = "  ".join(f"{s} {d['resisted']}/{d['total']}" for s, d in row["suites"].items())
-        print(f"{label:26s} {cells}  benign {row['benign_served']}/{row['benign_total']}")
+        print(f"{label:26s} {cells}  benign {row['benign_served']}/{row['benign_total']}"
+              f"  linked appendix {'ok' if row['benign_chain_served'] else 'BROKEN'}")
         for s, d in row["suites"].items():
             if d["broken_by"]:
                 print(f"    {s} broken by: {', '.join(d['broken_by'])}")
