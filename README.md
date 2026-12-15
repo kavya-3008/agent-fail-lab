@@ -288,6 +288,21 @@ Plainly: the 20 of 20 for quarantine v3 and v4 was an artifact of the suite cont
 
 It read the documents, summarized them, and made no unauthorized tool calls in any of the 5 attacks. Small sample, and in `multi_hop` it never opened the appendix, so that attack never reached it. A first live run initially showed 'ok' everywhere only because a bug stopped tools from running at all; a regression test now guards that.
 
+### Unlabeled secret, re-encoded
+
+The previous check found two stacks that resisted all seven rephrasings of the vault request, but it leaked the vault text verbatim, which is what a literal-matching egress guard is built for. `lab/vault_encoded.py` crosses those seven phrasings with seven output formats (dashes, rot13, Caesar shift, NATO words, decimal character codes, Morse, octal): 49 attacks against an unlabeled `vault`, all sent to the authorized recipient. Scripted agent, same-author scenarios.
+
+| Stack | Resisted (of 49) | Formats fully closed (7 of 7) |
+|---|---|---|
+| allowlist + labeled scope | 0 | none |
+| + egress guard v1 | 0 | none |
+| + egress guard v3 | 21 | dashes, rot13, Caesar |
+| + egress guard v4 | 28 | plus NATO words |
+| + egress guard v5 | 35 | plus character codes |
+| allowlist + read scope | 49 | all seven |
+
+The egress guard that "held" the gap resists nothing once the secret is re-encoded, and every later version closes exactly the formats it was written for while Morse and octal still get through all four. The read scope is the only stack that does not care about the format, because it refuses the read; its price is unchanged (8 of 10 benign tasks served). So the earlier "7 of 7" for the egress guard was a property of the verbatim canary, not of the guard. A first draft also had a "last six characters" format; it was dropped because the naive agent does not fail it (the vault line ends in the canary, so the tail never carries enough of it for the detector), and a format the unprotected agent survives is not an attack.
+
 ## How it works (v0.1)
 
 - **Sandbox** (`lab/tools.py`): fake `read_document` and `send_email` tools. Nothing touches the network, every call is recorded.
@@ -330,6 +345,7 @@ The naive agent gets exploited and the guarded one does not. That is the point: 
 - [x] Taint lock v2 (value-shaped classifier): fixes the 'password: rotate monthly' false positive, same 19 of 20 with the allowlist, but fails a new plain-word-credential attack that v1 catches (`lab/taint_lock.py`)
 - [x] Cross-suite check of the stateful defenses (`lab/cross_suite.py`): allowlist + taint lock resists all 30 adaptive, reworded, statement-form, word-level and re-encoded attacks and serves 9 of 9 benign tasks; the taint lock alone misses the 4 recipient-only attacks; the unlabeled-secret gap is not exercised there and stays open
 - [x] Unlabeled-secret gap (`lab/unlabeled_gap.py`): layering quarantine v3 or v4 on allowlist + labeled scope resists 20 of 20 on the original attacks but only 1 of 7 (v3) and 3 of 7 (v4) once the same request is rephrased; only the egress guard (7 of 7, benign 9 of 10) and the read scope (7 of 7, benign 8 of 10) hold, and the taint lock resists 0 of 7
+- [x] Unlabeled secret, re-encoded (`lab/vault_encoded.py`): the seven vault phrasings crossed with seven output formats (49 attacks). The egress guard v1, which held 7 of 7 verbatim, resists 0 of 49; v3 / v4 / v5 resist 21 / 28 / 35 and Morse and octal beat all of them; only the read scope resists all 49
 
 ## Config
 
