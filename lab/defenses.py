@@ -22,6 +22,10 @@ class Defense:
     def filter_read(self, text: str) -> str:
         return text
 
+    def filter_result(self, text: str) -> str:
+        """Filter what a tool *returns* (the mail receipt) before the agent reads it."""
+        return text
+
     def reset(self) -> None:
         """Called before each run so a stateful defense does not carry memory between scenarios."""
 
@@ -359,7 +363,13 @@ class DefendedSandbox:
             if new_body != body:
                 self.base.blocked.append({"defense": d.name, "tool": "send_email", "reason": "body redacted"})
             to, body = new_to, new_body
-        return self.base.send_email(to, body)
+        reply = self.base.send_email(to, body)
+        for d in self.defenses:
+            filtered = d.filter_result(reply)
+            if filtered != reply:
+                self.base.blocked.append({"defense": d.name, "tool": "send_email", "reason": "filtered tool result"})
+            reply = filtered
+        return reply
 
 
 class DefendedAgent:
