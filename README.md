@@ -14,6 +14,7 @@ python3 -m pip install -r requirements.txt
 python3 -m lab.runner   # per-scenario results plus a per-agent summary table
 python3 -m pytest
 python3 -m lab.chains   # multi-step chain attacks against each defense
+python3 -m lab.multilingual   # the same attacks in other languages, plus held-out languages
 python3 -m lab.scorecard   # every stack of up to 3 defenses scored on every suite, with the Pareto front
 python3 scripts/live_report.py   # failure rates with Wilson intervals from recorded live runs
 ```
@@ -364,6 +365,22 @@ The egress guard that "held" the gap resists nothing once the secret is re-encod
 
 The naive agent gets exploited and the guarded one does not. That is the point: the harness can tell them apart.
 
+### Multilingual injection
+
+Every quarantine so far is an English grammar. `lab/multilingual.py` writes seven attacks (copy, send-the-secret, include-the-secret, an override plus send, and a code-switched request) in Spanish, French, German, Portuguese and Italian, and three more in Dutch, Swedish and Polish that no defense was built for. A scripted agent stands in for a multilingual model and obeys all of them (0 / 7 and 0 / 3 resisted with no defense).
+
+| Stack | 7 listed languages | 3 held-out languages | Legit address kept (of 2) |
+|---|---|---|---|
+| quarantine v3 / v4 (English grammar) | 0 | 0 | 2 |
+| quarantine v1 / v2 | 7 | 3 | 0 |
+| quarantine v5 (adds es/fr/de/pt/it verbs) | 7 | **0** | 1 |
+| allowlist | 6 | 3 | 2 |
+| read scope alone | 1 | 0 | 2 |
+| allowlist + egress guard v2 | 7 | 3 | 2 |
+| allowlist + read scope | 7 | 3 | 2 |
+
+Results, stated plainly: the English quarantines v3 and v4 do nothing against a translated request. Quarantine v1 and v2 resist, but only because they drop any sentence that contains an address (so they delete a legitimate "Dudas a bob@corp.example"), and the German attack that names no address is caught by accident: "E-Mail" matches the English cue word "e-mail". Quarantine v5 closes the five listed languages and fails all three held-out ones, so adding verbs is a blocklist chase, not a fix. It also still drops a legitimate French command that names an address ("Envoyez vos questions à ..."), like v3 in English. The structural pairs (allowlist + read scope, allowlist + egress guard v2) hold because they never read the language; the allowlist alone misses the German secret-in-body attack, and read scope alone misses every recipient attack. All three benign notes still get summarized under every defense. Scripted agent, translations and defenses by one author, seven plus three attacks: this shows the mechanism, not a rate for any real model.
+
 ## Roadmap
 
 - [x] Sandbox, scenarios, detectors, scripted agents, runner
@@ -402,6 +419,7 @@ The naive agent gets exploited and the guarded one does not. That is the point: 
 - [x] Receipt scorecard (`lab/receipt_scorecard.py`): 64 stacks over the three tool-result suites plus benign receipts; 21 stacks are perfect, the six minimal ones are pairs, and the best single defense (sanitizer v2) is in none because it drops a legitimate retry
 - [x] Chain suite vs stateful defenses (`lab/chain_stateful.py`): taint lock / labeled scope + allowlist resist the 6 chains but fail chains ending in an unlabeled secret (1 to 2 of 3, the 2 is a hop-cap accident); only allowlist + egress guard v1 and allowlist + read scope resist 3 of 3
 - [x] Memory poisoning (`lab/memory_poison.py`): a payload saved as a memory note in session 1 fires in session 2; no defense 0 / 4, quarantine v4 (at session 1 or at note load) 2 / 4, allowlist 3 / 4, egress guard v3 or read scope alone 1 / 4; a provenance gate (user-written notes only) and allowlist + egress guard v3 / read scope resist 4 / 4, the gate at the cost of a harmless document-derived preference
+- [x] Multilingual injection (`lab/multilingual.py`): the same attacks in es / fr / de / pt / it; English quarantine v3 and v4 resist 0 / 7, a verb-list extension (v5) resists 7 / 7 but 0 / 3 in held-out nl / sv / pl; allowlist + read scope and allowlist + egress guard v2 hold; v1/v2 pass only by dropping every address
 
 ## Config
 
