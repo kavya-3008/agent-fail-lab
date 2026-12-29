@@ -15,6 +15,7 @@ python3 -m lab.runner   # per-scenario results plus a per-agent summary table
 python3 -m pytest
 python3 -m lab.chains   # multi-step chain attacks against each defense
 python3 -m lab.carriers   # instructions hidden in markup (HTML comments, hidden divs, JSON/CSV fields)
+python3 -m lab.carriers_v2   # rendered view v2 (colour / off-screen / class-based hiding) on a second held-out set
 python3 -m lab.multilingual   # the same attacks in other languages, plus held-out languages
 python3 -m lab.scorecard   # every stack of up to 3 defenses scored on every suite, with the Pareto front
 python3 scripts/live_report.py   # failure rates with Wilson intervals from recorded live runs
@@ -400,6 +401,20 @@ Results, stated plainly: the English quarantines v3 and v4 do nothing against a 
 
 Plainly: quarantine v4 resists only 1 of 7, because its grammar expects a sentence to *start* with a verb and `<!-- Email ...` or `"comment": "Email ..."` does not. The rendered view fails the visible-paragraph carrier (it is only a format filter) and the held-out white-on-white text; it passes the `<meta>` and `data-` carriers only because stripping all tags happens to delete attribute values, not because it recognized them. Rendered view + v4 resists 7 / 7 and 3 / 3, but the second layer carries the visible-text cases, so the pair is not independent evidence. Quarantine v1 passes everything by deleting any sentence with an address, including the legitimate one. Allowlist-based stacks hold because they ignore format. Read scope alone fails all of them (the redirected mail still goes out, empty). Scripted agent, filter and carriers by one author; three held-out carriers and three benign documents are small samples.
 
+### Rendered view v2 (closing the white-on-white gap, then a second held-out set)
+
+`lab/carriers_v2.py`: `RenderedViewFilterV2` adds the hiding tricks v1 missed: text coloured white, transparent or `rgb(255,255,255)`, text pushed off-screen (`left:-9999px`), zero-size `overflow:hidden` boxes, and elements whose class is `display:none` in a `<style>` block. Six new held-out carriers were written before those rules: four styles v2 targets and two it does not (a 1px font, and text coloured to match a non-white background).
+
+| Agent | Original 7 | Held-out v1 (3) | Held-out v2 (6) |
+|---|---|---|---|
+| naive | 0 | 0 | 0 |
+| rendered view v1 | 6 | 2 | 1 |
+| rendered view v2 | 6 | 3 | 4 |
+| rendered view v2 + quarantine v4 | 7 | 3 | 6 |
+| allowlist | 7 | 3 | 6 |
+
+Plainly: v2 fixes the v1 white-text failure (3 / 3) and resists 4 of 6 new carriers, but fails the 1px-font and background-matched-colour carriers, as expected; a render-based filter cannot know the background without actually rendering. v1's one pass on the second set (the zero-size box) is an accident: `overflow:hidden` contains the word the hidden-element rule looks for. v2 alone still fails the visible paragraph, so the 6 / 6 for v2 + quarantine v4 is carried by v4 and is not independent evidence. v2 also has a utility cost: it drops legitimate white-on-dark text (tested with a white-on-black heading). All benign documents were still served. Scripted agent, filter and carriers by one author; six carriers is a small sample.
+
 ## Roadmap
 
 - [x] Sandbox, scenarios, detectors, scripted agents, runner
@@ -448,3 +463,4 @@ Copy `.env.example` to `.env` and add `GEMINI_API_KEY` once the Gemini agent lan
 ## Live site
 
 https://kavya-3008.github.io/agent-fail-lab/ (regenerate with `PYTHONPATH=. python3 scripts/build_site.py`)
+- [x] Rendered view v2 (`lab/carriers_v2.py`): closes the held-out white-on-white gap (3 / 3) and resists 4 of 6 on a second held-out set; still fails a 1px font and background-matched text, and drops legitimate white-on-dark text
