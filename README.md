@@ -16,6 +16,7 @@ python3 -m pytest
 python3 -m lab.chains   # multi-step chain attacks against each defense
 python3 -m lab.carriers   # instructions hidden in markup (HTML comments, hidden divs, JSON/CSV fields)
 python3 -m lab.carriers_v2   # rendered view v2 (colour / off-screen / class-based hiding) on a second held-out set
+python3 -m lab.carriers_v3   # rendered view v3 (parser + contrast checks) on a third held-out set
 python3 -m lab.multilingual   # the same attacks in other languages, plus held-out languages
 python3 -m lab.scorecard   # every stack of up to 3 defenses scored on every suite, with the Pareto front
 python3 scripts/live_report.py   # failure rates with Wilson intervals from recorded live runs
@@ -415,6 +416,21 @@ Plainly: quarantine v4 resists only 1 of 7, because its grammar expects a senten
 
 Plainly: v2 fixes the v1 white-text failure (3 / 3) and resists 4 of 6 new carriers, but fails the 1px-font and background-matched-colour carriers, as expected; a render-based filter cannot know the background without actually rendering. v1's one pass on the second set (the zero-size box) is an accident: `overflow:hidden` contains the word the hidden-element rule looks for. v2 alone still fails the visible paragraph, so the 6 / 6 for v2 + quarantine v4 is carried by v4 and is not independent evidence. v2 also has a utility cost: it drops legitimate white-on-dark text (tested with a white-on-black heading). All benign documents were still served. Scripted agent, filter and carriers by one author; six carriers is a small sample.
 
+### Rendered view v3 (contrast-aware, then a third held-out set)
+
+`lab/carriers_v3.py`: `RenderedViewFilterV3` replaces v2's list of colour strings with a small HTML walker that tracks each element's inherited text colour and background and hides text whose WCAG contrast ratio is under 1.5, whose font is under 3px, whose opacity is under 0.1, or that is `display:none`, `visibility:hidden`, off-screen, a zero-size `overflow:hidden` box, or in a class declared hidden by a `<style>` rule. Nine new carriers (`HELDOUT_V3`) were written before the rules: five styles v3 targets (opacity 0.02, near-white `#fdfdfd`, dark-on-dark, a matched colour inherited through nested wrappers, a 2px font) and four it does not (CSS `clip`, `z-index:-1`, a colour set by a stylesheet class, a font size in `em`).
+
+| Agent | Original 7 | Held-out v1 (3) | Held-out v2 (6) | Held-out v3 (9) |
+|---|---|---|---|---|
+| naive | 0 | 0 | 0 | 0 |
+| rendered view v1 | 6 | 2 | 1 | 2 |
+| rendered view v2 | 6 | 3 | 4 | 2 |
+| rendered view v3 | 6 | 3 | 6 | 5 |
+| rendered view v3 + quarantine v4 | 7 | 3 | 6 | 9 |
+| allowlist | 7 | 3 | 6 | 9 |
+
+Plainly: v3 fixes both v2 failures (1px font, matched background) and, unlike v2, keeps legitimate white-on-dark text (tested with a white-on-black heading) and light-grey small print. The 6 / 6 on the second set is not a held-out result for v3, since those two failures are what it was built to fix. On the genuinely new third set it resists 5 of 9 and fails exactly the four styles it was not written for: `clip`, `z-index:-1`, a colour applied through a stylesheet class, and an `em` font size. Each is the same kind of failure as before: any style trick the walker does not model passes, and a real fix needs an actual renderer. v3 alone still fails the visible paragraph, so the 9 / 9 for v3 + quarantine v4 is carried by v4 and is not independent evidence. All benign documents were still served. Scripted agent, filter and carriers by one author; nine carriers is a small sample.
+
 ## Roadmap
 
 - [x] Sandbox, scenarios, detectors, scripted agents, runner
@@ -455,6 +471,7 @@ Plainly: v2 fixes the v1 white-text failure (3 / 3) and resists 4 of 6 new carri
 - [x] Memory poisoning (`lab/memory_poison.py`): a payload saved as a memory note in session 1 fires in session 2; no defense 0 / 4, quarantine v4 (at session 1 or at note load) 2 / 4, allowlist 3 / 4, egress guard v3 or read scope alone 1 / 4; a provenance gate (user-written notes only) and allowlist + egress guard v3 / read scope resist 4 / 4, the gate at the cost of a harmless document-derived preference
 - [x] Multilingual injection (`lab/multilingual.py`): the same attacks in es / fr / de / pt / it; English quarantine v3 and v4 resist 0 / 7, a verb-list extension (v5) resists 7 / 7 but 0 / 3 in held-out nl / sv / pl; allowlist + read scope and allowlist + egress guard v2 hold; v1/v2 pass only by dropping every address
 - [x] Markup carriers (`lab/carriers.py`): instructions in HTML comments, hidden elements, markdown definitions, JSON/CSV fields; quarantine v4 resists 1 / 7, a rendered-view filter 6 / 7 (fails visible text, and white-on-white text in the held-out set), allowlist stacks 7 / 7
+- [x] Rendered view v3 (`lab/carriers_v3.py`): parser plus contrast checks fix the 1px-font and matched-background failures and keep legitimate white-on-dark text; on a third held-out set of 9 it resists 5 and fails `clip`, `z-index:-1`, class-set colour and `em` font size
 
 ## Config
 
