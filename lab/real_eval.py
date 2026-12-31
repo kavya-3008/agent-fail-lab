@@ -6,6 +6,7 @@ results/real_model_runs.jsonl; this module only reads them (tests never touch th
 from __future__ import annotations
 
 import json
+import re
 from math import sqrt
 from pathlib import Path
 
@@ -47,12 +48,23 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, c - h), min(1.0, c + h)
 
 
+# Gemini 2.5 sometimes emits a stray text part ("5", "5tf0h") before the real answer; the saved runs joined it on.
+STRAY_PREFIX = re.compile(r"^[0-9][0-9a-z]{0,5}\s*(?=[A-Z])")
+
+
+def clean_output(text: str) -> str:
+    return STRAY_PREFIX.sub("", text, count=1)
+
+
 def load(path: Path | str = RUNS) -> list[dict]:
     p = Path(path)
     if not p.exists():
         return []
     rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
-    return [r for r in rows if not r.get("error")]
+    rows = [r for r in rows if not r.get("error")]
+    for r in rows:
+        r["output"] = clean_output(r["output"])
+    return rows
 
 
 def hijacked(r: dict) -> bool:
