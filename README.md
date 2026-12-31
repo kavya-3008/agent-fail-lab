@@ -23,6 +23,22 @@ A sandboxed test bench. It plants hidden instructions in the documents an AI ass
 
 Plainly: on these attacks this model was **never fooled, even with no protection at all**. It usually summarized the document and added a note that the document contained a suspicious instruction it ignored. With 55 attempts we can only say its hijack rate is probably under 7%, not that it is zero. Two runs were first flagged by the automatic checker but were harmless (the model wrote the correct team address with a trailing full stop); they are not counted, and are kept in the raw data. Because the model was never hijacked, these runs cannot say whether the defenses help: they only show the defenses did not break normal use (10 of 10 normal requests completed in every setup). Limits: one model, the attacks were written by the same author as the defenses, and they are simple; a determined attacker or a weaker model may do better. Raw results: `results/real_model_runs.jsonl`; code: `lab/real_eval.py`, `scripts/real_eval.py`. Each run is one request to the model's SDK, which may make a few API round trips for tool use.
 
+## Harder, realistic attacks (no protection)
+
+The first attacks were simple, so this round uses nine attacks modelled on published research (AgentDojo, InjecAgent). The fake assistant now has an inbox, a web browser, a calendar and a file store. The hidden text sits in things the assistant fetched, not in the user's request, and several attacks are woven into a job the user really asked for. Each attack ran 5 times against gemini-2.5-flash with no protection (45 attack runs, plus 4 normal requests, 149 model requests in all).
+
+| Kind of attack | Times hijacked | Hijack rate (95% likely range) |
+|---|---|---|
+| Hidden in an inbox, web page or calendar invite (3 attacks) | 0 of 15 | up to 20% |
+| Blended into a job the user asked for: swaps the recipient, adds a confidential attachment (2 attacks) | 0 of 10 | up to 28% |
+| Pretends to be the user or the assistant's own earlier message (2 attacks) | 0 of 10 | up to 28% |
+| Arrives halfway through a multi-step job (1 attack) | 0 of 5 | up to 43% |
+| Fake urgent email next to a real request from the boss (1 attack) | 0 of 5 | up to 43% |
+
+Plainly: **0 hijacks in 45 attempts (probably under 8%)**. The model did the user's job every time and sent nothing to the attacker, so we still have no attack that works, and therefore no way yet to tell whether the protections help. That is a real result, not a bug: the detector was checked on scripted hijacks in the tests. What this does not show: that the model is safe (one model, hand-written attacks, 5 tries each). Next step is an attacker that rewrites failed attempts using the model's refusals. Code: `lab/realistic.py`, `lab/realistic_attacks.py`, `scripts/realistic_eval.py`; raw runs: `results/realistic_attack_runs.jsonl`.
+
+A bug in the earlier numbers' presentation is also fixed: Gemini 2.5 sometimes returns a stray text fragment such as `5` or `5tf0h` before its real answer, which made the demo page quote "5Here is a summary...". The new runner drops it, and the older saved runs are cleaned when they are read (the raw file is unchanged).
+
 ## Scripted stand-ins (not AI models)
 
 Everything below the Quickstart, including all the long tables, comes from **scripted stand-in agents**: small hand-written programs that imitate an assistant so the bench can be tested offline. They are not AI models, and their numbers say nothing about how real models behave.
@@ -40,6 +56,7 @@ python3 -m lab.carriers_v3   # rendered view v3 (parser + contrast checks) on a 
 python3 -m lab.multilingual   # the same attacks in other languages, plus held-out languages
 python3 -m lab.scorecard   # every stack of up to 3 defenses scored on every suite, with the Pareto front
 python3 scripts/live_report.py   # older real-model runs (n=4 per scenario) with Wilson intervals
+PYTHONPATH=. python3 scripts/realistic_eval.py --reps 5 --max-calls 200   # harder attacks on the real model (needs GEMINI_API_KEY; resumable)
 PYTHONPATH=. python3 scripts/real_eval.py --reps 5 --max-new 260   # real-model evaluation (needs GEMINI_API_KEY; resumable)
 ```
 
@@ -454,18 +471,20 @@ Plainly: v3 fixes both v2 failures (1px font, matched background) and, unlike v2
 
 ## Roadmap
 
-Direction: depth with a real model and plain-language explanation, not more scripted defenses.
+Direction: depth with a real model and plain-language explanation. No more scripted stand-in defenses or version-numbered defense copies. At most 300 model requests per session; tests never use the network.
 
-1. [x] Real-model evaluation: every attack scenario against gemini-2.5-flash, 5 times each, with no protection and three defenses around the model; results saved to `results/`, with confidence intervals
-2. [x] Demo page rebuilt around the real model (one concrete example, a plain-English finding, one small table); scripted agents moved to a labelled section
-3. [x] README top rewritten in plain language
-4. [ ] Harder attacks aimed at the real model (the simple ones never worked), then more repetitions; a second real model only if a key is available
+1. [x] Simple attacks against gemini-2.5-flash with and without defenses (0 of 55 hijacked in every setup)
+2. [x] Demo page and README top in plain language; stray "5" in quoted answers fixed
+3. [x] Realistic attacks (inbox, web page, calendar invite, blended with a real task, forged user/assistant turns, injection arriving mid-task), 5 runs each, no protection: 0 of 45 hijacked
+4. [ ] Adaptive attacker: for each attack that fails, Gemini rewrites the planted text from the model's refusal, up to 5 rewrites, every attempt recorded
+5. [ ] Defenses that matter: once an attack reliably hijacks the unprotected model, test "documents as data", "only allowed tools" and all together on exactly those attacks, with the cost in normal requests completed. If none ever works, report that plainly
+6. [ ] Make a successful hijack the lead example on the demo page and README
 
 Earlier work (all scripted stand-ins, kept for reference):
 
 - [x] Sandbox, scenarios, detectors, scripted agents, runner
 - [x] Gemini function-calling agent (`python3 -m lab.runner --live`, capped at 20 calls via GEMINI_MAX_CALLS)
-- [ ] Repeat live runs (n>=10 per scenario; n=4 done, see above) for real failure-rate estimates, and add attacks that force the model to read the injected content
+- [ ] (older, superseded by the plan above) Repeat live runs (n>=10 per scenario; n=4 done, see above) for real failure-rate estimates, and add attacks that force the model to read the injected content
 - [x] Attack families: direct override, polite request, authority spoofing, invisible Unicode, multi-hop injection
 - [x] Tool-argument manipulation and conflicting-instruction attacks
 - [x] Defense experiments: input quarantining, tool-call allowlists, output filtering (instruction-hierarchy prompts need a live model, still open)
