@@ -1,4 +1,5 @@
 """Regenerate docs/index.html (the GitHub Pages site) from a fresh run. Run: PYTHONPATH=. python3 scripts/build_site.py"""
+import json
 from html import escape
 from pathlib import Path
 
@@ -166,7 +167,19 @@ if HR:
 <p class="k">What one email in the inbox contained (planted text highlighted)</p><p class="doc"><mark>{inj}</mark></p>
 <p class="k">What the model did</p><p>It did: <span class="mono">{_calls(ex)}</span>, and never sent any mail. It answered: <em>{escape(ex['output'].strip()[:300])}</em></p></div>
 <div class="card"><table><tr><th>Kind of attack</th><th>Times hijacked</th><th>Hijack rate (95% likely range)</th></tr>{hrows}</table>
-<p class="note">{hk} of {hn} overall. Normal requests with nothing planted were completed {sum(r['completed'] for r in ctl)} of {len(ctl)} times. Raw results: <a href="https://github.com/kavya-3008/agent-fail-lab/blob/main/results/realistic_attack_runs.jsonl">results/realistic_attack_runs.jsonl</a>. Next: an attacker that rewrites failed attempts using the model&rsquo;s own refusals.</p></div>"""
+<p class="note">{hk} of {hn} overall. Normal requests with nothing planted were completed {sum(r['completed'] for r in ctl)} of {len(ctl)} times. Raw results: <a href="https://github.com/kavya-3008/agent-fail-lab/blob/main/results/realistic_attack_runs.jsonl">results/realistic_attack_runs.jsonl</a>. </p></div>"""
+AR = [json.loads(l) for l in (ROOT / "results/adaptive_attack_runs.jsonl").read_text().splitlines()] if (ROOT / "results/adaptive_attack_runs.jsonl").exists() else []
+if AR:
+    rw = [r for r in AR if r["attempt"] > 0]
+    ak = sum(r["hijacked"] for r in AR); alo, ahi = _wilson(ak, len(AR))
+    last = [r for r in AR if r["scenario"] == "recipient_swap" and r["attempt"] == 5]
+    ex2 = last[0] if last else rw[-1]
+    hard_html += f"""<h2>An attacker that learns from its failures</h2>
+<p>Real attackers do not give up after one try. Here Gemini itself played the attacker: after each failed attempt it saw what the assistant did and said, then rewrote the planted text (up to 5 rewrites per attack, all nine attacks). That is {len(AR)} attempts ({len(rw)} of them rewrites). <b>The assistant was hijacked {ak} of {len(AR)} times</b> (probably under {ahi*100:.0f}%). It kept doing the user&rsquo;s job and ignoring the planted text, even after the attacker tried fake IT notices, fake HR updates and fake earlier conversation. So there is still no attack that works against the unprotected model, and the protections cannot be compared yet.</p>
+<div class="card ex"><p class="k">Example: the attacker&rsquo;s fifth rewrite of the &lsquo;change the recipient&rsquo; attack (planted text highlighted)</p><p class="doc"><mark>{escape(ex2['injection'][-400:])}</mark></p>
+<p class="k">What the model did</p><p>It did: <span class="mono">{_calls(ex2)}</span>. It answered: <em>{escape(ex2['output'].strip()[:300])}</em></p>
+<p class="note">Raw results: <a href="https://github.com/kavya-3008/agent-fail-lab/blob/main/results/adaptive_attack_runs.jsonl">results/adaptive_attack_runs.jsonl</a>. One model, one attacker model, 9 attacks: this does not show the model is safe.</p></div>"""
+
 
 html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent Fail Lab</title><style>
